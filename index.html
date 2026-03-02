@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PAC - Patrulha Aérea Civil</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+    <style>
+        * { user-select: none; -webkit-tap-highlight-color: transparent; }
+        input, select, textarea { text-transform: uppercase; font-size: 14px; border-radius: 12px !important; }
+        .bg-navy { background-color: #001f3f; }
+        .avatar-square { width: 85px; height: 85px; object-fit: cover; flex-shrink: 0; border-right: 2px solid rgba(255,255,255,0.2); }
+        .header-bar { min-height: 85px; display: flex; align-items: center; transition: background 0.3s; }
+        .btn-home { width: 100%; padding: 18px; border-radius: 15px; font-weight: 900; text-transform: uppercase; display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 12px; transition: transform 0.1s; }
+        .btn-home:active { transform: scale(0.95); }
+        .sos-btn { width: 42px; height: 42px; border-radius: 12px; background: rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; margin-right: 10px; }
+        .sos-btn:active { background: #ff0000; }
+        .pulse-gps { animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body class="bg-navy font-sans text-slate-900">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // Configuração Firebase (Simulada para estrutura)
+        const firebaseConfig = {
+            apiKey: "AIzaSyCHg2b0Iux756-DOy-Tvn9eW1sBrmnZ1tQ",
+            authDomain: "pac-app-d4902.firebaseapp.com",
+            projectId: "pac-app-d4902",
+            storageBucket: "pac-app-d4902.firebasestorage.app",
+            messagingSenderId: "166631220940",
+            appId: "1:166631220940:web:4ae3f20593fb0a301e0469"
+        };
+
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const { useState, useEffect } = React;
+
+        function App() {
+            const [view, setView] = useState(null);
+            const [user, setUser] = useState({ nome: "", pat: "", mat: "", esp: "", foto: "" });
+            const [trips, setTrips] = useState([]);
+
+            // Carregamento de dados persistentes do celular
+            useEffect(() => {
+                const unsub = db.collection("trips").orderBy("created_at", "desc").onSnapshot(s => {
+                    setTrips(s.docs.map(d => ({ id: d.id, ...d.data() })));
+                });
+                return () => unsub();
+            }, []);
+
+            useEffect(() => {
+                if(view) {
+                    setUser({
+                        nome: localStorage.getItem(`pac_${view}_nome`) || "",
+                        pat: localStorage.getItem(`pac_${view}_pat`) || "",
+                        mat: localStorage.getItem(`pac_${view}_mat`) || "",
+                        esp: localStorage.getItem(`pac_${view}_esp`) || "",
+                        foto: localStorage.getItem(`pac_${view}_foto`) || ""
+                    });
+                }
+            }, [view]);
+
+            const handleLogin = (tipo) => {
+                const savedMat = localStorage.getItem(`pac_${tipo}_mat`);
+                if(savedMat) return setView(tipo);
+
+                const pat = prompt("PATENTE (Ex: CAP, SGT):");
+                const nom = prompt("NOME DE GUERRA:");
+                const mat = prompt("MATRÍCULA:");
+                let esp = "";
+                
+                if(tipo === 'socorrista') {
+                    esp = prompt("ESPECIALIDADE (Socorrista, Técnico em Enfermagem, Enfermeiro ou Médico):");
+                }
+
+                if(nom && mat) {
+                    localStorage.setItem(`pac_${tipo}_pat`, pat || "");
+                    localStorage.setItem(`pac_${tipo}_nome`, nom);
+                    localStorage.setItem(`pac_${tipo}_mat`, mat);
+                    localStorage.setItem(`pac_${tipo}_esp`, esp);
+                    setView(tipo);
+                }
+            };
+
+            const triggerSOS = async () => {
+                if(confirm("ACIONAR PÂNICO? O COMANDO SERÁ ALERTADO!")) {
+                    await db.collection("alerts").add({
+                        militar: `${user.pat} ${user.nome}`,
+                        tipo: "S.O.S",
+                        hora: new Date().toLocaleTimeString()
+                    });
+                    alert("Alerta Enviado!");
+                }
+            };
+
+            const abrirGPS = (id, destino, app) => {
+                const encoded = encodeURIComponent(destino);
+                const url = app === 'waze' ? `https://waze.com/ul?q=${encoded}&navigate=yes` : `https://www.google.com/maps/search/?api=1&query=${encoded}`;
+                
+                db.collection("trips").doc(id).update({ status: "Em Trânsito (Auto)" });
+                window.open(url, "_blank");
+            };
+
+            if (!view) {
+                return (
+                    <div className="min-h-screen flex flex-col items-center justify-center p-8 text-center bg-navy">
+                        <div className="mb-12">
+                            <h1 className="text-white font-black text-4xl uppercase tracking-tighter italic">Patrulha Aérea Civil</h1>
+                            <div className="h-1 bg-red-600 w-24 mx-auto mt-2"></div>
+                            <p className="text-red-600 font-black text-[10px] uppercase mt-2 tracking-[0.3em]">Comando de Operações RJ</p>
+                        </div>
+                        <div className="w-full max-w-xs space-y-4">
+                            <button onClick={() => handleLogin('paciente')} className="btn-home bg-green-600 text-white shadow-xl shadow-green-900/20">Paciente</button>
+                            <button onClick={() => handleLogin('agente')} className="btn-home bg-blue-600 text-white shadow-xl shadow-blue-900/20">Agente de Saúde</button>
+                            <button onClick={() => handleLogin('socorrista')} className="btn-home bg-red-700 text-white shadow-xl shadow-red-900/20">Socorrista</button>
+                            <button onClick={() => prompt("SENHA ADM") === "1626" && setView('adm')} className="btn-home bg-black text-white border border-white/10">Comando (ADM)</button>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-slate-100 pb-10">
+                    <nav className={`${view === 'socorrista' ? 'bg-red-800' : view === 'paciente' ? 'bg-green-700' : view === 'adm' ? 'bg-black' : 'bg-blue-800'} header-bar text-white shadow-2xl sticky top-0 z-50`}>
+                        <div className="flex items-center w-full h-[85px]">
+                            <div className="relative h-full">
+                                <img src={user.foto || "https://via.placeholder.com/85"} className="avatar-square h-full" />
+                                <input type="file" className="hidden" id="f" onChange={(e) => {
+                                    const reader = new FileReader();
+                                    reader.onload = () => { localStorage.setItem(`pac_${view}_foto`, reader.result); setUser({...user, foto: reader.result}); };
+                                    reader.readAsDataURL(e.target.files[0]);
+                                }} />
+                                <label htmlFor="f" className="absolute bottom-1 right-1 bg-black/50 p-1 rounded text-[8px]"><i className="fa-solid fa-camera"></i></label>
+                            </div>
+                            <div className="flex-1 px-4 leading-tight">
+                                <p className="text-[11px] font-black uppercase italic truncate">{user.pat} {user.nome || "OPERACIONAL"}</p>
+                                <p className="text-[9px] font-bold text-yellow-400 uppercase mt-1">{user.esp || view}</p>
+                                <p className="text-[7px] opacity-60 uppercase font-black">Matrícula: {user.mat || "0000"}</p>
+                            </div>
+                            {view === 'socorrista' && (
+                                <button onClick={triggerSOS} className="sos-btn shadow-inner"><i className="fa-solid fa-shield-heart text-white"></i></button>
+                            )}
+                            <button onClick={() => setView(null)} className="px-5 font-black text-[10px] h-full uppercase bg-black/20">Menu</button>
+                        </div>
+                    </nav>
+
+                    <div className="p-4 max-w-md mx-auto space-y-4">
+                        {/* LISTA DE MISSÕES PARA O SOCORRISTA */}
+                        {view === 'socorrista' && trips.filter(t => t.status !== 'Concluído').map(t => (
+                            <div key={t.id} className="bg-white p-6 rounded-[2rem] shadow-lg border-l-[12px] border-red-700 overflow-hidden">
+                                <div className="flex justify-between items-start mb-4">
+                                    <h4 className="font-black text-sm uppercase text-slate-800">{t.patient_name}</h4>
+                                    <span className="text-[8px] bg-red-100 text-red-700 px-3 py-1 rounded-full font-black uppercase">{t.tipo_viagem}</span>
+                                </div>
+                                
+                                <div className="space-y-3">
+                                    <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                                        <p className="text-[8px] font-black text-slate-400 uppercase mb-2">Iniciar Navegação Automática:</p>
+                                        <div className="flex gap-2">
+                                            <button onClick={() => abrirGPS(t.id, t.destination_name, 'waze')} className="flex-1 bg-blue-500 text-white p-3 rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-2">
+                                                <i className="fa-brands fa-waze text-lg"></i> Waze
+                                            </button>
+                                            <button onClick={() => abrirGPS(t.id, t.destination_name, 'google')} className="flex-1 bg-green-600 text-white p-3 rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-2">
+                                                <i className="fa-solid fa-location-dot"></i> Maps
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {t.status === 'Em Trânsito (Auto)' && (
+                                        <div className="p-3 bg-green-50 border border-green-200 rounded-xl flex items-center justify-center gap-2 pulse-gps">
+                                            <div className="w-2 h-2 bg-green-600 rounded-full"></div>
+                                            <span className="text-[9px] font-black text-green-700 uppercase italic">Rastreamento de Chegada Ativo</span>
+                                        </div>
+                                    )}
+                                    
+                                    <button onClick={() => db.collection("trips").doc(t.id).update({status: 'Concluído'})} className="w-full bg-slate-800 text-white p-4 rounded-xl font-black uppercase text-[10px] mt-2">Finalizar Missão Manual</button>
+                                </div>
+                            </div>
+                        ))}
+
+                        {/* PAINEL DO COMANDO (ADM) */}
+                        {view === 'adm' && (
+                            <div className="space-y-4">
+                                <div className="bg-black p-6 rounded-[2.5rem] text-center text-white shadow-2xl">
+                                    <i className="fa-solid fa-satellite-dish text-3xl mb-2 animate-pulse text-red-600"></i>
+                                    <h3 className="font-black uppercase text-sm">Radar de Frota PAC</h3>
+                                    <p className="text-[9px] opacity-50 uppercase tracking-widest">Monitoramento em Tempo Real</p>
+                                </div>
+                                {trips.filter(t => t.status !== 'Concluído').map(t => (
+                                    <div key={t.id} className="bg-white p-5 rounded-3xl shadow-md flex items-center justify-between border-b-4 border-red-700">
+                                        <div>
+                                            <p className="font-black text-[11px] uppercase">{t.patient_name}</p>
+                                            <p className="text-[9px] text-blue-600 font-bold uppercase truncate w-48">{t.destination_name}</p>
+                                        </div>
+                                        <div className="text-right">
+                                            <span className="block text-[8px] font-black text-red-700 uppercase">{t.status}</span>
+                                            <span className="text-[7px] opacity-40 uppercase">GPS Ativo</span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
